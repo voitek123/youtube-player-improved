@@ -4,7 +4,7 @@
 (function () {
 "use strict";
 
-const BUILD_TAG = "ypi-1.3.23";
+const BUILD_TAG = "ypi-1.3.24";
 
 const QUALITY_LABELS = {
   auto: "Auto", hd2160: "2160p", hd1440: "1440p", hd1080: "1080p",
@@ -37,6 +37,8 @@ let qualityAppliedId = null;
 let qualityAttempts = 0;
 let qualityRetryTimer = null;
 let expandAppliedUrl = null;
+let expandClicks = 0;
+let expandDeferTimer = null;
 let lastCaptionsToggle = 0;
 let volumeWindowUntil = 0;
 let lastNavigationTime = 0;
@@ -67,7 +69,7 @@ browser.storage.onChanged.addListener((changes, area) => {
     if (settings.enabled && settings.muteHoverPreviews) startHoverMute(); else stopHoverMute();
   }
   if (changedKeys.some((k) => KEY_GROUPS.shorts.includes(k))) { fixShortsLoop(); startShortsSweep(); }
-  if (changedKeys.some((k) => KEY_GROUPS.expand.includes(k))) { expandAppliedUrl = null; autoExpandPlayer(); }
+  if (changedKeys.some((k) => KEY_GROUPS.expand.includes(k))) { expandAppliedUrl = null; expandClicks = 0; autoExpandPlayer(); }
   if (changedKeys.some((k) => KEY_GROUPS.captions.includes(k))) { lastCaptionsToggle = 0; applyCaptions(); }
   if (changedKeys.some((k) => KEY_GROUPS.miniplayer.includes(k))) {
     const structural = changedKeys.includes("enabled") || changedKeys.includes("miniplayerEnabled");
@@ -227,6 +229,7 @@ function queryMenuRadios(player) {
   return radios;
 }
 function menuVisible(player, btn) {
+  if (!btn) return false;
   if (btn.getAttribute("aria-expanded") === "true") return true;
   let m = player.querySelector(MENU_ROOT_SELECTOR);
   if (!m) { const pc = getPopupContainer(); m = pc && pc.querySelector(MENU_ROOT_SELECTOR); }
@@ -486,7 +489,10 @@ function startShortsSweep() {
   shortsSweepInterval = setInterval(fixShortsLoop, 500);
 }
 
-// ---------- 6. Auto-expand ----------
+// ---------- 6. Auto-expand (theater) ----------
+// Runs BEFORE quality automation and never clicks into an open settings
+// menu; verifies theater actually engaged and retries a bounded number of
+// times, so a swallowed click can't permanently disable it.
 function isTheaterActive() {
   const f = document.querySelector("ytd-watch-flexy");
   if (f) return f.hasAttribute("theater");
@@ -500,8 +506,33 @@ function autoExpandPlayer() {
   if (!settings.enabled || !settings.autoExpandEnabled || !isWatchPage() || expandAppliedUrl === location.href) return;
   const b = document.querySelector(".ytp-size-button");
   if (!b) return;
-  if (isTheaterActive()) { expandAppliedUrl = location.href; return; }
-  b.click(); expandAppliedUrl = location.href;
+  if (isTheaterActive()) { expandAppliedUrl = location.href; expandClicks = 0; return; }
+
+  const player = getPlayer();
+  const sb = player ? player.querySelector(".ytp-settings-button") : null;
+  const menuOpen = resolutionInFlight || (player && sb ? menuVisible(player, sb) : false);
+  if (menuOpen) {
+    // Wait for the quality menu to close, then try again (bounded).
+    if (!expandDeferTimer) {
+      let defers = 0;
+      expandDeferTimer = setInterval(() => {
+        defers++;
+        const p2 = getPlayer();
+        const sb2 = p2 ? p2.querySelector(".ytp-settings-button") : null;
+        const open2 = resolutionInFlight || (p2 && sb2 ? menuVisible(p2, sb2) : false);
+        if (!open2 || defers >= 10) { clearInterval(expandDeferTimer); expandDeferTimer = null; autoExpandPlayer(); }
+      }, 500);
+    }
+    return;
+  }
+
+  if (expandClicks >= 3) return;
+  expandClicks++;
+  b.click();
+  setTimeout(() => {
+    if (isTheaterActive()) { expandAppliedUrl = location.href; expandClicks = 0; }
+    else autoExpandPlayer();
+  }, 400);
 }
 
 // ---------- 7. Captions ----------
@@ -793,18 +824,12 @@ async function applyEmbedTitle() {
   markOriginalApplied(l, k);
 }
 
-// NOTE: no `ytd-reel-video-renderer #title` here - on the Shorts watch page
-// that node is the sound/remix name, not the video title.
 const FEED_TITLE_SELECTOR =
   "#video-title, h3[title] > a > span[role='text'], h3 > a > span[role='text'], yt-lockup-view-model h3 span[role='text'], yt-lockup-view-model [slot='title'] span, ytd-rich-grid-media #video-title, ytd-rich-grid-media h3 a span, yt-shorts-video-title-view-model h1 span[role='text'], yt-shorts-video-title-view-model h2 span[role='text'], yt-shorts-video-title-view-model [class*='ShortsVideoTitle'] span, ytd-notification-renderer #message yt-formatted-string, #notification-title";
 const CARD_SELECTOR =
   "ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytd-playlist-video-renderer, ytd-playlist-panel-video-renderer, ytd-reel-item-renderer, ytd-reel-video-renderer, ytd-notification-renderer, yt-lockup-view-model, ytd-rich-grid-media";
 
 function getTitleVideoId(el) {
-  // On the Shorts watch page the main title always belongs to the video in
-  // the address bar. Never resolve it from a link inside the reel - those
-  // links point to the background sound/remix (a different video), which
-  // previously caused a wrong title to be printed.
   if (isShortsPage() && el.closest("yt-shorts-video-title-view-model, ytd-reel-video-renderer[is-active]")) {
     return getVideoIdFromUrl(location.href);
   }
@@ -1002,9 +1027,12 @@ function handleShortsWheel(e) {
 
 // ---------- Orchestration ----------
 
+// Auto-expand runs FIRST so its theater click never lands inside an open
+// quality menu; quality automation follows.
 function applyAll() {
   if (!settings) return;
-  applyResolution(); fixShortsLoop(); startShortsSweep(); autoExpandPlayer();
+  autoExpandPlayer();
+  applyResolution(); fixShortsLoop(); startShortsSweep();
   applyCaptions(); startMiniplayerObserving(); applyHideCardsEndscreens();
 }
 
@@ -1013,7 +1041,8 @@ function onNavigate() {
   const id = getVideoIdFromUrl(location.href);
   if (id !== lastNavVideoId) {
     lastNavVideoId = id; volumeAppliedUrl = null; qualityAppliedId = null;
-    qualityAttempts = 0; expandAppliedUrl = null; titleRescanCount = 0;
+    qualityAttempts = 0; expandAppliedUrl = null; expandClicks = 0; titleRescanCount = 0;
+    if (expandDeferTimer) { clearInterval(expandDeferTimer); expandDeferTimer = null; }
   }
   lastNavigationTime = Date.now();
   applyVolumeNow();
@@ -1040,7 +1069,7 @@ function init() {
   document.addEventListener("volumechange", onVolumeChangeCapture, true);
   setInterval(() => {
     if (!settings) return;
-    fixShortsLoop(); autoExpandPlayer(); applyCaptions(); startMiniplayerObserving(); applyHideCardsEndscreens();
+    autoExpandPlayer(); fixShortsLoop(); applyCaptions(); startMiniplayerObserving(); applyHideCardsEndscreens();
   }, 10000);
 }
 
