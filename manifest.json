@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Youtube Player Improved",
-  "version": "1.3.24",
-  "description": "Preferred quality, default volume, block volume scroll, mute hover previews, stop Shorts looping, auto-expand, captions control, mini player, hide cards/end screens, original titles/descriptions/chapters, deliberate Shorts scrolling.",
+  "version": "1.4.6",
+  "description": "Preferred quality, default volume, mute previews, stop Shorts looping, auto-expand, hide live chat, captions control, mini player, hide cards/end screens, original titles/descriptions, deliberate Shorts scrolling, light/dark popup.",
   "author": "Youtube Player Improved",
   "browser_specific_settings": {
     "gecko": {

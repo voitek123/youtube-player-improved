@@ -1,5 +1,12 @@
 /* content.css - Youtube Player Improved */
 
+/* Temporary pre-hide cover: live chat never flashes before we collapse it.
+   Removed as soon as YouTube marks the chat collapsed (or after a safety timeout). */
+html.ycc-chat-prehide ytd-live-chat-frame:not([collapsed]),
+html.ycc-chat-prehide #chat:not([collapsed]) {
+  visibility: hidden !important;
+}
+
 /* Mini player: all positioning lives on the wrapper, never on the player. */
 .ycc-mp-wrapper {
   position: fixed !important; z-index: 2147483647 !important;

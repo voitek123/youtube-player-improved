@@ -7,9 +7,10 @@ const DEFAULTS = {
   fixedVolumeEnabled: false,
   fixedVolume: 50,
   disableVolumeWheel: false,
-  muteHoverPreviews: true,
+  muteHoverPreviews: false,
   stopShortsLoop: false,
   autoExpandEnabled: false,
+  autoHideLiveChat: false,
   captionsControlEnabled: false,
   captionsMode: "off",
   miniplayerEnabled: false,
@@ -18,11 +19,13 @@ const DEFAULTS = {
   hideCardsEndscreens: false,
   noTranslationEnabled: false,
   disableShortsWheelScroll: false,
+  popupTheme: "dark",
 };
 
 const els = {
   master: document.getElementById("masterToggle"),
   versionText: document.getElementById("version-text"),
+  themeToggle: document.getElementById("themeToggle"),
   resolutionEnabled: document.getElementById("resolutionEnabled"),
   preferredResolution: document.getElementById("preferredResolution"),
   blockPremiumPromos: document.getElementById("blockPremiumPromos"),
@@ -35,6 +38,7 @@ const els = {
   muteHoverPreviews: document.getElementById("muteHoverPreviews"),
   stopShortsLoop: document.getElementById("stopShortsLoop"),
   autoExpandEnabled: document.getElementById("autoExpandEnabled"),
+  autoHideLiveChat: document.getElementById("autoHideLiveChat"),
   captionsControlEnabled: document.getElementById("captionsControlEnabled"),
   captionsMode: document.getElementById("captionsMode"),
   captionsSubRow: document.getElementById("captionsSubRow"),
@@ -49,8 +53,16 @@ const els = {
   statusText: document.getElementById("status-text"),
 };
 
-if (els.versionText) {
-  els.versionText.textContent = "v" + browser.runtime.getManifest().version;
+if (els.versionText) els.versionText.textContent = "v" + browser.runtime.getManifest().version;
+
+function applyTheme(theme) {
+  const light = theme === "light";
+  document.body.classList.toggle("light", light);
+  if (els.themeToggle) {
+    const label = light ? "Switch to dark theme" : "Switch to light theme";
+    els.themeToggle.setAttribute("aria-label", label);
+    els.themeToggle.title = label;
+  }
 }
 
 function refreshSubRows() {
@@ -78,6 +90,7 @@ function loadFromSettings(s) {
   els.muteHoverPreviews.checked = !!s.muteHoverPreviews;
   els.stopShortsLoop.checked = !!s.stopShortsLoop;
   els.autoExpandEnabled.checked = !!s.autoExpandEnabled;
+  els.autoHideLiveChat.checked = !!s.autoHideLiveChat;
   els.captionsControlEnabled.checked = !!s.captionsControlEnabled;
   els.captionsMode.value = s.captionsMode || "off";
   els.miniplayerEnabled.checked = !!s.miniplayerEnabled;
@@ -86,78 +99,45 @@ function loadFromSettings(s) {
   els.hideCardsEndscreens.checked = !!s.hideCardsEndscreens;
   els.noTranslationEnabled.checked = !!s.noTranslationEnabled;
   els.disableShortsWheelScroll.checked = !!s.disableShortsWheelScroll;
+  applyTheme(s.popupTheme || "dark");
   refreshSubRows();
   setControlsDisabled(!s.enabled);
 }
 
 browser.storage.local.get(null).then(loadFromSettings);
 
-function save(partial) {
-  browser.storage.local.set(partial);
-}
+function save(partial) { browser.storage.local.set(partial); }
+
+els.themeToggle.addEventListener("click", () => {
+  const next = document.body.classList.contains("light") ? "dark" : "light";
+  save({ popupTheme: next });
+  applyTheme(next);
+});
 
 els.master.addEventListener("change", () => {
   save({ enabled: els.master.checked });
   setControlsDisabled(!els.master.checked);
 });
-els.resolutionEnabled.addEventListener("change", () => {
-  save({ resolutionEnabled: els.resolutionEnabled.checked });
-  refreshSubRows();
-});
-els.preferredResolution.addEventListener("change", () => {
-  save({ preferredResolution: els.preferredResolution.value });
-});
-els.blockPremiumPromos.addEventListener("change", () => {
-  save({ blockPremiumPromos: els.blockPremiumPromos.checked });
-});
-els.fixedVolumeEnabled.addEventListener("change", () => {
-  save({ fixedVolumeEnabled: els.fixedVolumeEnabled.checked });
-  refreshSubRows();
-});
-els.fixedVolume.addEventListener("input", () => {
-  els.volumeValue.textContent = els.fixedVolume.value;
-});
-els.fixedVolume.addEventListener("change", () => {
-  save({ fixedVolume: Number(els.fixedVolume.value) });
-});
-els.disableVolumeWheel.addEventListener("change", () => {
-  save({ disableVolumeWheel: els.disableVolumeWheel.checked });
-});
-els.muteHoverPreviews.addEventListener("change", () => {
-  save({ muteHoverPreviews: els.muteHoverPreviews.checked });
-});
-els.stopShortsLoop.addEventListener("change", () => {
-  save({ stopShortsLoop: els.stopShortsLoop.checked });
-});
-els.autoExpandEnabled.addEventListener("change", () => {
-  save({ autoExpandEnabled: els.autoExpandEnabled.checked });
-});
-els.captionsControlEnabled.addEventListener("change", () => {
-  save({ captionsControlEnabled: els.captionsControlEnabled.checked });
-  refreshSubRows();
-});
-els.captionsMode.addEventListener("change", () => {
-  save({ captionsMode: els.captionsMode.value });
-});
-els.miniplayerEnabled.addEventListener("change", () => {
-  save({ miniplayerEnabled: els.miniplayerEnabled.checked });
-  refreshSubRows();
-});
-els.miniplayerCorner.addEventListener("change", () => {
-  save({ miniplayerCorner: els.miniplayerCorner.value });
-});
-els.miniplayerSize.addEventListener("change", () => {
-  save({ miniplayerSize: els.miniplayerSize.value });
-});
-els.hideCardsEndscreens.addEventListener("change", () => {
-  save({ hideCardsEndscreens: els.hideCardsEndscreens.checked });
-});
-els.noTranslationEnabled.addEventListener("change", () => {
-  save({ noTranslationEnabled: els.noTranslationEnabled.checked });
-});
-els.disableShortsWheelScroll.addEventListener("change", () => {
-  save({ disableShortsWheelScroll: els.disableShortsWheelScroll.checked });
-});
+els.resolutionEnabled.addEventListener("change", () => { save({ resolutionEnabled: els.resolutionEnabled.checked }); refreshSubRows(); });
+els.preferredResolution.addEventListener("change", () => { save({ preferredResolution: els.preferredResolution.value }); });
+els.blockPremiumPromos.addEventListener("change", () => { save({ blockPremiumPromos: els.blockPremiumPromos.checked }); });
+els.fixedVolumeEnabled.addEventListener("change", () => { save({ fixedVolumeEnabled: els.fixedVolumeEnabled.checked }); refreshSubRows(); });
+els.fixedVolume.addEventListener("input", () => { els.volumeValue.textContent = els.fixedVolume.value; });
+els.fixedVolume.addEventListener("change", () => { save({ fixedVolume: Number(els.fixedVolume.value) }); });
+els.disableVolumeWheel.addEventListener("change", () => { save({ disableVolumeWheel: els.disableVolumeWheel.checked }); });
+els.muteHoverPreviews.addEventListener("change", () => { save({ muteHoverPreviews: els.muteHoverPreviews.checked }); });
+els.stopShortsLoop.addEventListener("change", () => { save({ stopShortsLoop: els.stopShortsLoop.checked }); });
+els.autoExpandEnabled.addEventListener("change", () => { save({ autoExpandEnabled: els.autoExpandEnabled.checked }); });
+els.autoHideLiveChat.addEventListener("change", () => { save({ autoHideLiveChat: els.autoHideLiveChat.checked }); });
+els.captionsControlEnabled.addEventListener("change", () => { save({ captionsControlEnabled: els.captionsControlEnabled.checked }); refreshSubRows(); });
+els.captionsMode.addEventListener("change", () => { save({ captionsMode: els.captionsMode.value }); });
+els.miniplayerEnabled.addEventListener("change", () => { save({ miniplayerEnabled: els.miniplayerEnabled.checked }); refreshSubRows(); });
+els.miniplayerCorner.addEventListener("change", () => { save({ miniplayerCorner: els.miniplayerCorner.value }); });
+els.miniplayerSize.addEventListener("change", () => { save({ miniplayerSize: els.miniplayerSize.value }); });
+els.hideCardsEndscreens.addEventListener("change", () => { save({ hideCardsEndscreens: els.hideCardsEndscreens.checked }); });
+els.noTranslationEnabled.addEventListener("change", () => { save({ noTranslationEnabled: els.noTranslationEnabled.checked }); });
+els.disableShortsWheelScroll.addEventListener("change", () => { save({ disableShortsWheelScroll: els.disableShortsWheelScroll.checked }); });
+
 els.resetDefaults.addEventListener("click", () => {
   browser.storage.local.set(DEFAULTS).then(() => loadFromSettings(DEFAULTS));
 });
