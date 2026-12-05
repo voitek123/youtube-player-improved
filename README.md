@@ -1,6 +1,6 @@
 # Youtube Player Improved (Firefox Addon)
 
-**Version 1.4.6**
+**Version 1.4.8**
 
 A Firefox extension for YouTube, controlled from one toolbar popup. The popup has a **light/dark theme** (sun/moon toggle next to "Active on YouTube", remembered), is **15% larger** with bigger text, brightened dark-mode descriptions, and description text that wraps beside (never under) the switches. **All feature toggles start OFF**; master switch stays on.
 
@@ -11,9 +11,9 @@ Features (each toggleable, off by default):
 - **Mute hover previews** – previews only, never the real player.
 - **Prevent Shorts looping**.
 - **Auto-expand player** – theater mode; waits for open menus, verifies/retries.
-- **Auto-hide live chat (seamless)** – a temporary CSS cover hides the chat before it can paint (no flash), then YouTube's real hide toggle collapses it and the cover is removed; safety timeout always clears the cover. Works on live + replays, any language; chat usable afterwards.
+- **Auto-hide live chat (seamless)** – collapses live chat/replay with no flash; any language; chat usable afterwards.
 - **Turn off captions & subtitles**.
-- **Mini player**.
+- **Mini player** – floating corner window when scrolling to comments. Optional **"Appear early"**: detach once **50%** of the video frame is hidden (re-dock at 60% visible); off = wait until fully out.
 - **Hide info cards & end screens**.
 - **No translations** – original titles/descriptions/chapters; Shorts title matches the address-bar video.
 - **Prevent accidental Shorts scrolling**.
@@ -25,7 +25,7 @@ Popup also has "Reset to defaults" and "Report a bug".
 2. Reload after replacing files; `content.js` logs its build tag to the Web Console.
 
 ## Performance
-No whole-document polling; cheap per-node observers; deferred + cached translation scans; 10 s heartbeat; chat hide is a few bounded retries. Idle when toggles are off.
+No whole-document polling; cheap per-node observers; deferred + cached translation scans; 10 s heartbeat; mini player uses a thresholded IntersectionObserver. Idle when toggles are off.
 
 ## Folder contents
 ```

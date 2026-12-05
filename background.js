@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS = {
   miniplayerEnabled: false,
   miniplayerCorner: "bottom-right",
   miniplayerSize: "400x225",
+  miniplayerEarly: false,
   hideCardsEndscreens: false,
   noTranslationEnabled: false,
   disableShortsWheelScroll: false,

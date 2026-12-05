@@ -2,7 +2,7 @@
 (function () {
 "use strict";
 
-const BUILD_TAG = "ypi-1.4.6";
+const BUILD_TAG = "ypi-1.4.8";
 
 const QUALITY_LABELS = { auto:"Auto", hd2160:"2160p", hd1440:"1440p", hd1080:"1080p", hd720:"720p", large:"480p", medium:"360p", small:"240p", tiny:"144p" };
 const QUALITY_NUM = { hd2160:2160, hd1440:1440, hd1080:1080, hd720:720, large:480, medium:360, small:240, tiny:144 };
@@ -16,13 +16,17 @@ const KEY_GROUPS = {
   expand: ["enabled","autoExpandEnabled"],
   livechat: ["enabled","autoHideLiveChat"],
   captions: ["enabled","captionsControlEnabled","captionsMode"],
-  miniplayer: ["enabled","miniplayerEnabled","miniplayerCorner","miniplayerSize"],
+  miniplayer: ["enabled","miniplayerEnabled","miniplayerCorner","miniplayerSize","miniplayerEarly"],
   cardsEndscreens: ["enabled","hideCardsEndscreens"],
   translation: ["enabled","noTranslationEnabled"],
 };
 
 const HOVER_PREVIEW_SELECTOR = "ytd-video-preview, #video-preview, .ytd-video-preview, ytd-video-preview-renderer, ytd-hover-card-view-model";
 const REAL_PLAYER_SELECTOR = "#movie_player, #shorts-player, #c4-player, ytd-miniplayer";
+
+// Early-trigger thresholds: detach at 50% of the frame hidden, re-dock at 60% visible.
+const MP_EARLY_ENGAGE_HIDDEN = 0.5;
+const MP_EARLY_DISENGAGE_HIDDEN = 0.4;
 
 let settings = {};
 let navigateTimer = null, shortsSweepInterval = null, premiumSweepInterval = null;
@@ -50,6 +54,7 @@ browser.storage.onChanged.addListener((changes, area) => {
   if (keys.some((k) => KEY_GROUPS.miniplayer.includes(k))) {
     const structural = keys.includes("enabled") || keys.includes("miniplayerEnabled");
     if (structural) startMiniplayerObserving();
+    else if (keys.includes("miniplayerEarly")) evaluateMiniplayerNow();
     else { if (keys.includes("miniplayerCorner")) updateMiniplayerCorner(); if (keys.includes("miniplayerSize")) updateMiniplayerSize(); }
   }
   if (keys.some((k) => KEY_GROUPS.cardsEndscreens.includes(k))) applyHideCardsEndscreens();
@@ -422,10 +427,6 @@ function autoExpandPlayer() {
 }
 
 // ---------- Auto-hide live chat (seamless) ----------
-// A temporary CSS cover (html.ycc-chat-prehide) hides the chat before it can
-// paint, so there is no flash. We then press YouTube's real hide toggle (the
-// inner <button id="button"> inside #show-hide-button) and remove the cover
-// once YouTube marks #chat collapsed. Safety timeout always removes the cover.
 function chatFrameEl() { return document.getElementById("chat") || document.querySelector("ytd-live-chat-frame"); }
 function armChatPrehide() {
   if (!(settings.enabled && settings.autoHideLiveChat !== false && isWatchPage())) { disarmChatPrehide(); return; }
@@ -481,12 +482,14 @@ function applyCaptions() {
   if (b && (b.getAttribute("aria-pressed") === "true") !== on && Date.now() - lastCaptionsToggle >= 8000) { b.click(); lastCaptionsToggle = Date.now(); }
 }
 
+// ---------- Mini player ----------
 const MP_CORNER_CLASSES = ["ycc-mp-corner-tl","ycc-mp-corner-tr","ycc-mp-corner-bl","ycc-mp-corner-br"];
 const MP_CORNER_MAP = { "top-left":"ycc-mp-corner-tl","top-right":"ycc-mp-corner-tr","bottom-left":"ycc-mp-corner-bl","bottom-right":"ycc-mp-corner-br" };
 const MP_ORIGIN_MAP = { "top-left":"top left","top-right":"top right","bottom-left":"bottom left","bottom-right":"bottom right" };
 let mpObserver = null, mpObserverPlayerRef = null, mpObservedTarget = null;
 let mpSpacer = null, mpWrapper = null, mpFloating = false, mpCloseBtn = null;
 let mpNaturalWidth = 0, mpNaturalHeight = 0;
+
 function getCornerClass() { return MP_CORNER_MAP[settings.miniplayerCorner] || "ycc-mp-corner-br"; }
 function getTransformOrigin() { return MP_ORIGIN_MAP[settings.miniplayerCorner] || "bottom right"; }
 function parseMiniplayerSize() { const m = /^(\d+)x(\d+)$/i.exec((settings.miniplayerSize || "").trim()); return m ? { w: parseInt(m[1],10), h: parseInt(m[2],10) } : { w:400, h:225 }; }
@@ -503,6 +506,32 @@ function isNativeExpandedState(p) {
 }
 function updateMiniplayerCorner() { if (!mpFloating || !mpWrapper) return; mpWrapper.classList.remove(...MP_CORNER_CLASSES); mpWrapper.classList.add(getCornerClass()); mpWrapper.style.transformOrigin = getTransformOrigin(); }
 function updateMiniplayerSize() { if (mpFloating && mpWrapper) applyMiniplayerScale(mpWrapper); }
+
+function hiddenFraction(rect) {
+  if (!rect || rect.height <= 0) return 0;
+  const above = Math.min(Math.max(-rect.top, 0), rect.height);
+  return above / rect.height;
+}
+function evaluateMiniplayerNow() {
+  if (!settings || !settings.enabled || !settings.miniplayerEnabled || isShortsPage() || !isWatchPage()) return;
+  const early = !!settings.miniplayerEarly;
+  if (mpFloating) {
+    if (mpSpacer) {
+      const r = mpSpacer.getBoundingClientRect();
+      const hf = hiddenFraction(r);
+      const shouldDock = early ? (hf <= MP_EARLY_DISENGAGE_HIDDEN) : (r.bottom > 0 && r.top < innerHeight);
+      if (shouldDock) disengageMiniplayer(getPlayer());
+    }
+    return;
+  }
+  const p = getPlayer(); if (!p) return;
+  const r = p.getBoundingClientRect();
+  const hf = hiddenFraction(r);
+  const shouldFloat = early ? (hf >= MP_EARLY_ENGAGE_HIDDEN) : (r.bottom <= 0);
+  if (shouldFloat) engageMiniplayer(p);
+}
+function handleMiniplayerIntersection() { evaluateMiniplayerNow(); }
+
 function engageMiniplayer(p) {
   if (mpFloating || isNativeExpandedState(p)) return;
   const r = p.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return;
@@ -530,14 +559,6 @@ function disengageMiniplayer(p) {
   restoreFromFloat(p);
   if (mpObserver) { if (mpObservedTarget) mpObserver.unobserve(mpObservedTarget); mpObserver.observe(p); mpObservedTarget = p; }
 }
-function handleMiniplayerIntersection(entries) {
-  if (!settings || !settings.enabled || !settings.miniplayerEnabled || isShortsPage() || !isWatchPage()) return;
-  const p = getPlayer(); if (!p) return;
-  for (const en of entries) {
-    if (en.target === mpSpacer) { if (en.isIntersecting) disengageMiniplayer(p); }
-    else if (en.target === p) { if (!en.isIntersecting && en.boundingClientRect.bottom <= 0) engageMiniplayer(p); }
-  }
-}
 function stopMiniplayerObserving() {
   const p = getPlayer(); if (mpFloating && p) restoreFromFloat(p);
   if (mpObserver) { mpObserver.disconnect(); mpObserver = null; }
@@ -547,8 +568,9 @@ function startMiniplayerObserving() {
   if (!settings.enabled || !settings.miniplayerEnabled || isShortsPage() || !isWatchPage()) { stopMiniplayerObserving(); return; }
   const p = getPlayer(); if (!p || (mpObserver && mpObserverPlayerRef === p)) return;
   stopMiniplayerObserving();
-  mpObserver = new IntersectionObserver(handleMiniplayerIntersection, { threshold: 0 });
+  mpObserver = new IntersectionObserver(handleMiniplayerIntersection, { threshold: [0, 0.4, 0.5, 0.6, 1] });
   mpObserver.observe(p); mpObservedTarget = p; mpObserverPlayerRef = p;
+  evaluateMiniplayerNow();
 }
 
 function applyHideCardsEndscreens() { document.documentElement.classList.toggle("ycc-hide-cards-endscreens", !!(settings.enabled && settings.hideCardsEndscreens)); }
@@ -639,8 +661,8 @@ function parseChaptersFromDescription(desc) {
     for (let j=i+1;j<lines.length;j++){ if(!lines[j].trim())continue; after=has[j]; break; }
     if (!before && !after) return;
     const ts=m[1], idx=m.index;
-    let title = (idx===0 || /^[-–—•·▪▫‣⁃→>*\s]+$/.test(t.substring(0,idx))) ? t.substring(idx+ts.length) : t.substring(0,idx);
-    title = title.replace(/^[-–—•·▪▫‣→>*\s]+/,"").replace(/[-–—•·▪▫‣→>*\s]+$/,"").trim();
+    let title = (idx===0 || /^[-–—•·▪▫‣→>*\s]+$/.test(t.substring(0,idx))) ? t.substring(idx+ts.length) : t.substring(0,idx);
+    title = title.replace(/^[-–—•·▪▫‣⁃→>*\s]+/,"").replace(/[-–—•·▪▫‣→>*\s]+$/,"").trim();
     if (title.length<2) return;
     l.push({ title, startMillis:timeStringToSeconds(ts)*1000 });
   });

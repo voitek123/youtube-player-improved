@@ -16,6 +16,7 @@ const DEFAULTS = {
   miniplayerEnabled: false,
   miniplayerCorner: "bottom-right",
   miniplayerSize: "400x225",
+  miniplayerEarly: false,
   hideCardsEndscreens: false,
   noTranslationEnabled: false,
   disableShortsWheelScroll: false,
@@ -45,6 +46,7 @@ const els = {
   miniplayerEnabled: document.getElementById("miniplayerEnabled"),
   miniplayerCorner: document.getElementById("miniplayerCorner"),
   miniplayerSize: document.getElementById("miniplayerSize"),
+  miniplayerEarly: document.getElementById("miniplayerEarly"),
   miniplayerSubRow: document.getElementById("miniplayerSubRow"),
   hideCardsEndscreens: document.getElementById("hideCardsEndscreens"),
   noTranslationEnabled: document.getElementById("noTranslationEnabled"),
@@ -96,6 +98,7 @@ function loadFromSettings(s) {
   els.miniplayerEnabled.checked = !!s.miniplayerEnabled;
   els.miniplayerCorner.value = s.miniplayerCorner || "bottom-right";
   els.miniplayerSize.value = s.miniplayerSize || "400x225";
+  els.miniplayerEarly.checked = !!s.miniplayerEarly;
   els.hideCardsEndscreens.checked = !!s.hideCardsEndscreens;
   els.noTranslationEnabled.checked = !!s.noTranslationEnabled;
   els.disableShortsWheelScroll.checked = !!s.disableShortsWheelScroll;
@@ -134,6 +137,7 @@ els.captionsMode.addEventListener("change", () => { save({ captionsMode: els.cap
 els.miniplayerEnabled.addEventListener("change", () => { save({ miniplayerEnabled: els.miniplayerEnabled.checked }); refreshSubRows(); });
 els.miniplayerCorner.addEventListener("change", () => { save({ miniplayerCorner: els.miniplayerCorner.value }); });
 els.miniplayerSize.addEventListener("change", () => { save({ miniplayerSize: els.miniplayerSize.value }); });
+els.miniplayerEarly.addEventListener("change", () => { save({ miniplayerEarly: els.miniplayerEarly.checked }); });
 els.hideCardsEndscreens.addEventListener("change", () => { save({ hideCardsEndscreens: els.hideCardsEndscreens.checked }); });
 els.noTranslationEnabled.addEventListener("change", () => { save({ noTranslationEnabled: els.noTranslationEnabled.checked }); });
 els.disableShortsWheelScroll.addEventListener("change", () => { save({ disableShortsWheelScroll: els.disableShortsWheelScroll.checked }); });
