@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Youtube Player Improved",
-  "version": "1.4.8",
+  "version": "1.4.15",
   "description": "Preferred quality, default volume, mute previews, stop Shorts looping, auto-expand, seamless live-chat hide, captions control, mini player, hide cards/end screens, original titles/descriptions, deliberate Shorts scrolling, light/dark popup.",
   "author": "Youtube Player Improved",
   "browser_specific_settings": {
@@ -13,6 +13,7 @@
   },
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "96": "icons/icon96.png", "128": "icons/icon128.png" },
   "permissions": ["storage", "*://*.youtube.com/*", "*://*.youtube-nocookie.com/*"],
+  "web_accessible_resources": ["pagevolume.js", "pagetranslation.js"],
   "background": { "scripts": ["background.js"], "persistent": false },
   "browser_action": {
     "default_popup": "popup.html",
@@ -20,6 +21,7 @@
     "default_title": "Youtube Player Improved"
   },
   "content_scripts": [
+    { "matches": ["*://www.youtube.com/*", "*://m.youtube.com/*"], "js": ["inject.js"], "run_at": "document_start", "all_frames": false },
     { "matches": ["*://www.youtube.com/*", "*://m.youtube.com/*"], "js": ["content.js"], "css": ["content.css"], "run_at": "document_idle", "all_frames": false },
     { "matches": ["*://www.youtube.com/embed/*", "*://youtube.com/embed/*", "*://www.youtube-nocookie.com/embed/*", "*://youtube-nocookie.com/embed/*"], "js": ["content.js"], "css": ["content.css"], "run_at": "document_idle", "all_frames": true }
   ]
