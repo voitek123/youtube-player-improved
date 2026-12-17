@@ -21,6 +21,10 @@ const DEFAULT_SETTINGS = {
   miniplayerSize: "400x225",
   miniplayerEarly: false,
   hideCardsEndscreens: false,
+  // Hide watched videos (needs YouTube watch history enabled + signed in)
+  hideWatchedEnabled: false,
+  hideWatchedThreshold: 90,
+  hideWatchedScope: "channels-search",
   noTranslationEnabled: false,
   disableShortsWheelScroll: false,
   popupTheme: "dark",

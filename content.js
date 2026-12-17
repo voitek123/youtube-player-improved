@@ -2,7 +2,7 @@
 (function () {
 "use strict";
 
-const BUILD_TAG = "ypi-1.4.15";
+const BUILD_TAG = "ypi-1.5.1";
 
 const QUALITY_LABELS = { auto:"Auto", hd2160:"2160p", hd1440:"1440p", hd1080:"1080p", hd720:"720p", large:"480p", medium:"360p", small:"240p", tiny:"144p" };
 const QUALITY_NUM = { hd2160:2160, hd1440:1440, hd1080:1080, hd720:720, large:480, medium:360, small:240, tiny:144 };
@@ -19,6 +19,7 @@ const KEY_GROUPS = {
   miniplayer: ["enabled","miniplayerEnabled","miniplayerCorner","miniplayerSize","miniplayerEarly"],
   cardsEndscreens: ["enabled","hideCardsEndscreens"],
   translation: ["enabled","noTranslationEnabled"],
+  hideWatched: ["enabled","hideWatchedEnabled","hideWatchedThreshold","hideWatchedScope"],
 };
 
 const HOVER_PREVIEW_SELECTOR = "ytd-video-preview, #video-preview, .ytd-video-preview, ytd-video-preview-renderer, ytd-hover-card-view-model";
@@ -62,6 +63,7 @@ browser.storage.onChanged.addListener((changes, area) => {
   }
   if (keys.some((k) => KEY_GROUPS.cardsEndscreens.includes(k))) applyHideCardsEndscreens();
   if (keys.some((k) => KEY_GROUPS.translation.includes(k))) applyNoTranslation();
+  if (keys.some((k) => KEY_GROUPS.hideWatched.includes(k))) applyHideWatched();
 });
 
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
@@ -583,7 +585,71 @@ function startMiniplayerObserving() {
 
 function applyHideCardsEndscreens() { document.documentElement.classList.toggle("ycc-hide-cards-endscreens", !!(settings.enabled && settings.hideCardsEndscreens)); }
 
-// ---------- Original metadata (feeds the page-context prevention helper) ----------
+// ---------- Hide watched videos ----------
+const WATCHED_CLASS = "ycc-hide-watched";
+const HW_CARD_SELECTOR = "ytd-rich-item-renderer, ytd-grid-video-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-playlist-video-renderer, yt-lockup-view-model";
+const HW_OLD_PROGRESS = "ytd-thumbnail-overlay-resume-playback-renderer #progress";
+const HW_NEW_PROGRESS = "yt-thumbnail-overlay-progress-bar-view-model .ytThumbnailOverlayProgressBarHostWatchedProgressBarSegment, yt-thumbnail-overlay-progress-bar-view-model [class*='WatchedProgressBarSegment']";
+let hwObserver = null, hwScanTimer = null;
+
+function isChannelPage() {
+  const p = location.pathname;
+  return /^\/@[^/]+/.test(p) || /^\/(channel|c|user)\//.test(p);
+}
+function hideWatchedScopeAllows() {
+  if (!settings || !settings.enabled || !settings.hideWatchedEnabled) return false;
+  if (isEmbedPage() || isShortsPage()) return false;
+  const scope = settings.hideWatchedScope || "channels-search";
+  if (scope === "channels") return isChannelPage();
+  if (scope === "channels-search") return isChannelPage() || location.pathname === "/results";
+  return true;
+}
+function readWatchedPercent(card) {
+  const el = card.querySelector(HW_OLD_PROGRESS) || card.querySelector(HW_NEW_PROGRESS);
+  if (!el) return 0;
+  let pct = 0;
+  const inline = el.style && el.style.width;
+  if (inline && inline.indexOf("%") !== -1) pct = parseFloat(inline);
+  else {
+    const m = (el.getAttribute("style") || "").match(/width:\s*([\d.]+)%/);
+    if (m) pct = parseFloat(m[1]);
+  }
+  return isFinite(pct) ? pct : 0;
+}
+function unhideAllWatched() {
+  document.querySelectorAll("." + WATCHED_CLASS).forEach((el) => el.classList.remove(WATCHED_CLASS));
+}
+function scanHideWatched() {
+  if (!hideWatchedScopeAllows()) { unhideAllWatched(); return; }
+  const th = Math.min(100, Math.max(1, Number(settings.hideWatchedThreshold ?? 90)));
+  document.querySelectorAll(HW_CARD_SELECTOR).forEach((card) => {
+    const pct = readWatchedPercent(card);
+    card.classList.toggle(WATCHED_CLASS, pct > 0 && pct >= th);
+  });
+}
+function scheduleHideWatchedScan() {
+  clearTimeout(hwScanTimer);
+  hwScanTimer = setTimeout(scanHideWatched, 150);
+}
+function startHideWatchedObserver() {
+  if (hwObserver) return;
+  hwObserver = new MutationObserver(() => {
+    if (!hideWatchedScopeAllows()) return;
+    scheduleHideWatchedScan();
+  });
+  hwObserver.observe(document.documentElement, { childList: true, subtree: true });
+}
+function stopHideWatchedObserver() {
+  if (hwObserver) { hwObserver.disconnect(); hwObserver = null; }
+  clearTimeout(hwScanTimer); hwScanTimer = null;
+}
+function applyHideWatched() {
+  if (!hideWatchedScopeAllows()) { stopHideWatchedObserver(); unhideAllWatched(); return; }
+  startHideWatchedObserver();
+  scanHideWatched();
+}
+
+// ---------- Original metadata ----------
 const FALLBACK_INNERTUBE_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
 const FALLBACK_INNERTUBE_CLIENT_VERSION = "2.20240111.09.00";
 let cachedInnertubeConfig = null;
@@ -708,17 +774,98 @@ function fetchOriginalVideoMeta(id) {
   return promise;
 }
 
-// ---------- No translations: PREVENTION (page-context helper rewrites data) ----------
+// ---------- No translations: prevention + one-shot title safety net ----------
 function publishMeta(id, meta) {
   document.documentElement.setAttribute("data-ycc-meta", JSON.stringify({ id, title: meta.title, description: meta.description, chapters: meta.chapters }));
   document.dispatchEvent(new CustomEvent("ycc-meta-update"));
 }
+
+const NT_TITLE_SELECTOR = [
+  "ytd-video-renderer #video-title",
+  "ytd-rich-item-renderer #video-title",
+  "ytd-grid-video-renderer #video-title",
+  "ytd-compact-video-renderer #video-title",
+  "ytd-playlist-video-renderer #video-title",
+  "ytd-reel-item-renderer #video-title",
+  "yt-lockup-view-model h3 a span",
+  "yt-lockup-view-model h3 span[role='text']",
+  "yt-lockup-view-model [class*='lockup-metadata'] [class*='title']"
+].join(", ");
+const NT_CARD_SELECTOR = "ytd-video-renderer, ytd-rich-item-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, ytd-playlist-video-renderer, ytd-reel-item-renderer, yt-lockup-view-model";
+const ntTitleCache = new Map();
+const ntPending = new Set();
+let ntObserver = null, ntScanTimer = null;
+
+function ntEnabled() { return !!(settings && settings.enabled && settings.noTranslationEnabled); }
+function ntVideoIdFor(el) {
+  const a = el.closest("a[href*='/watch'], a[href*='/shorts/']");
+  if (a) { const id = getVideoIdFromUrl(a.getAttribute("href")); if (id) return id; }
+  const card = el.closest(NT_CARD_SELECTOR);
+  if (card) {
+    const link = card.querySelector("a[href*='/watch'], a[href*='/shorts/']");
+    if (link) return getVideoIdFromUrl(link.getAttribute("href"));
+  }
+  return null;
+}
+async function ntOriginalTitle(id) {
+  if (ntTitleCache.has(id)) return ntTitleCache.get(id);
+  if (ntPending.has(id)) return null;
+  ntPending.add(id);
+  try {
+    const r = await fetchWithTimeout("https://www.youtube.com/oembed?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id) + "&format=json", { credentials: "omit" }, 5000);
+    const t = r.ok ? ((await r.json()).title || null) : null;
+    ntTitleCache.set(id, t);
+    if (ntTitleCache.size > 500) ntTitleCache.delete(ntTitleCache.keys().next().value);
+    return t;
+  } catch (e) { ntTitleCache.set(id, null); return null; }
+  finally { ntPending.delete(id); }
+}
+// Corrects a rendered suggestion title once (max 3 writes per node). Never
+// touches anything inside the player, so chapter tooltips are unaffected.
+function ntScan() {
+  if (!ntEnabled()) return;
+  let budget = 12;
+  document.querySelectorAll(NT_TITLE_SELECTOR).forEach((el) => {
+    if (!el.isConnected) return;
+    if (isInRealPlayer(el) || el.closest(".ytp-tooltip, .ytp-chapter-title")) return;
+    const writes = Number(el.dataset.yccNtWrites || 0);
+    if (writes >= 3) return;
+    const id = ntVideoIdFor(el); if (!id) return;
+    const cached = ntTitleCache.get(id);
+    if (cached) {
+      const cur = (el.textContent || "").trim();
+      if (cur && cur !== cached) {
+        el.textContent = cached;
+        if (el.hasAttribute("title")) el.setAttribute("title", cached);
+        el.dataset.yccNtWrites = String(writes + 1);
+      }
+      return;
+    }
+    if (budget > 0) { budget--; ntOriginalTitle(id).then(() => scheduleNtScan()); }
+  });
+}
+function scheduleNtScan() {
+  clearTimeout(ntScanTimer);
+  ntScanTimer = setTimeout(ntScan, 400);
+}
+function startNtObserver() {
+  if (ntObserver) return;
+  ntObserver = new MutationObserver(() => { if (ntEnabled()) scheduleNtScan(); });
+  ntObserver.observe(document.documentElement, { childList: true, subtree: true });
+}
+function stopNtObserver() {
+  if (ntObserver) { ntObserver.disconnect(); ntObserver = null; }
+  clearTimeout(ntScanTimer); ntScanTimer = null;
+}
+
 async function applyNoTranslation() {
   const on = !!(settings.enabled && settings.noTranslationEnabled);
   try { localStorage.setItem("ycc-notrans", on ? "1" : "0"); } catch (e) {}
   document.documentElement.setAttribute("data-ycc-notrans", on ? "1" : "0");
   document.dispatchEvent(new CustomEvent("ycc-meta-update"));
-  if (!on) return;
+  if (!on) { stopNtObserver(); return; }
+  startNtObserver();
+  scheduleNtScan();
   const id = getVideoIdFromUrl(location.href);
   if (id) {
     const m = await fetchOriginalVideoMeta(id);
@@ -771,7 +918,7 @@ function applyAll(){
   autoExpandPlayer();
   applyResolution();fixShortsLoop();startShortsSweep();
   applyCaptions();startMiniplayerObserving();applyHideCardsEndscreens();
-  autoHideLiveChat();
+  autoHideLiveChat();applyHideWatched();
 }
 function onNavigate(){
   clearTimeout(navigateTimer);
@@ -787,6 +934,8 @@ function onNavigate(){
   armChatPrehide();
   autoHideLiveChat();
   applyNoTranslation();
+  unhideAllWatched();
+  applyHideWatched();
   navigateTimer=setTimeout(applyAll,400);
   setTimeout(applyAll,1200);
   setTimeout(applyResolution,4000);
@@ -817,6 +966,8 @@ function init(){
   setInterval(()=>{
     if(!settings)return;
     autoExpandPlayer();fixShortsLoop();applyCaptions();startMiniplayerObserving();applyHideCardsEndscreens();autoHideLiveChat();
+    if(settings.hideWatchedEnabled)scanHideWatched();
+    if(settings.noTranslationEnabled)ntScan();
   },10000);
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);

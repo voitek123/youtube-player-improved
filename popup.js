@@ -18,6 +18,9 @@ const DEFAULTS = {
   miniplayerSize: "400x225",
   miniplayerEarly: false,
   hideCardsEndscreens: false,
+  hideWatchedEnabled: false,
+  hideWatchedThreshold: 90,
+  hideWatchedScope: "channels-search",
   noTranslationEnabled: false,
   disableShortsWheelScroll: false,
   popupTheme: "dark",
@@ -49,6 +52,11 @@ const els = {
   miniplayerEarly: document.getElementById("miniplayerEarly"),
   miniplayerSubRow: document.getElementById("miniplayerSubRow"),
   hideCardsEndscreens: document.getElementById("hideCardsEndscreens"),
+  hideWatchedEnabled: document.getElementById("hideWatchedEnabled"),
+  hideWatchedThreshold: document.getElementById("hideWatchedThreshold"),
+  hideWatchedValue: document.getElementById("hideWatchedValue"),
+  hideWatchedScope: document.getElementById("hideWatchedScope"),
+  hideWatchedSubRow: document.getElementById("hideWatchedSubRow"),
   noTranslationEnabled: document.getElementById("noTranslationEnabled"),
   disableShortsWheelScroll: document.getElementById("disableShortsWheelScroll"),
   resetDefaults: document.getElementById("resetDefaults"),
@@ -72,6 +80,7 @@ function refreshSubRows() {
   els.volumeSubRow.style.display = els.fixedVolumeEnabled.checked ? "block" : "none";
   els.captionsSubRow.style.display = els.captionsControlEnabled.checked ? "block" : "none";
   els.miniplayerSubRow.style.display = els.miniplayerEnabled.checked ? "block" : "none";
+  els.hideWatchedSubRow.style.display = els.hideWatchedEnabled.checked ? "block" : "none";
 }
 
 function setControlsDisabled(disabled) {
@@ -100,6 +109,10 @@ function loadFromSettings(s) {
   els.miniplayerSize.value = s.miniplayerSize || "400x225";
   els.miniplayerEarly.checked = !!s.miniplayerEarly;
   els.hideCardsEndscreens.checked = !!s.hideCardsEndscreens;
+  els.hideWatchedEnabled.checked = !!s.hideWatchedEnabled;
+  els.hideWatchedThreshold.value = s.hideWatchedThreshold ?? 90;
+  els.hideWatchedValue.textContent = s.hideWatchedThreshold ?? 90;
+  els.hideWatchedScope.value = s.hideWatchedScope || "channels-search";
   els.noTranslationEnabled.checked = !!s.noTranslationEnabled;
   els.disableShortsWheelScroll.checked = !!s.disableShortsWheelScroll;
   applyTheme(s.popupTheme || "dark");
@@ -139,6 +152,10 @@ els.miniplayerCorner.addEventListener("change", () => { save({ miniplayerCorner:
 els.miniplayerSize.addEventListener("change", () => { save({ miniplayerSize: els.miniplayerSize.value }); });
 els.miniplayerEarly.addEventListener("change", () => { save({ miniplayerEarly: els.miniplayerEarly.checked }); });
 els.hideCardsEndscreens.addEventListener("change", () => { save({ hideCardsEndscreens: els.hideCardsEndscreens.checked }); });
+els.hideWatchedEnabled.addEventListener("change", () => { save({ hideWatchedEnabled: els.hideWatchedEnabled.checked }); refreshSubRows(); });
+els.hideWatchedThreshold.addEventListener("input", () => { els.hideWatchedValue.textContent = els.hideWatchedThreshold.value; });
+els.hideWatchedThreshold.addEventListener("change", () => { save({ hideWatchedThreshold: Number(els.hideWatchedThreshold.value) }); });
+els.hideWatchedScope.addEventListener("change", () => { save({ hideWatchedScope: els.hideWatchedScope.value }); });
 els.noTranslationEnabled.addEventListener("change", () => { save({ noTranslationEnabled: els.noTranslationEnabled.checked }); });
 els.disableShortsWheelScroll.addEventListener("change", () => { save({ disableShortsWheelScroll: els.disableShortsWheelScroll.checked }); });
 

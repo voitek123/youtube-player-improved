@@ -96,6 +96,21 @@
   </div>
 
   <div class="row">
+    <div class="row-label"><span class="row-title">Hide watched videos</span><span class="row-sub">Hide videos you already watched, using YouTube's thumbnail progress bar</span></div>
+    <label class="switch"><input type="checkbox" id="hideWatchedEnabled"><span class="slider"></span></label>
+  </div>
+  <div class="sub-row" id="hideWatchedSubRow">
+    <input type="range" id="hideWatchedThreshold" min="1" max="100" step="1">
+    <div class="row-sub">Hide at <span id="hideWatchedValue">90</span>% watched or more</div>
+    <select id="hideWatchedScope">
+      <option value="channels">Channel pages only</option>
+      <option value="channels-search">Channel pages + search results</option>
+      <option value="all">Everywhere (also home &amp; suggestions)</option>
+    </select>
+    <div class="row-sub">Requires YouTube watch history enabled and being signed in — otherwise no progress bar exists and nothing can be hidden.</div>
+  </div>
+
+  <div class="row">
     <div class="row-label"><span class="row-title">No translations</span><span class="row-sub">Keep original titles, descriptions and chapters</span></div>
     <label class="switch"><input type="checkbox" id="noTranslationEnabled"><span class="slider"></span></label>
   </div>
